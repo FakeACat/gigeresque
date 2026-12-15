@@ -224,7 +224,7 @@ public class Pathfinder {
             }
 
             var below = REUSABLE_BLOCK_POS.set(x, y - 1, z);
-            if (!Block.canSupportCenter(level, below, Direction.UP)) break tryWalkable;
+            if (!Block.isFaceFull(level.getBlockState(below).getCollisionShape(level, below), Direction.UP)) break tryWalkable;
 
             return NavigationType.WALKABLE;
         }

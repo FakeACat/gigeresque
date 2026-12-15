@@ -16,7 +16,6 @@ import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3f;
 
 import mods.cybercat.gigeresque.CommonMod;
-import mods.cybercat.gigeresque.common.Log;
 import mods.cybercat.gigeresque.common.Simple;
 import mods.cybercat.gigeresque.common.entity.impl.classic.ClassicAlienEntity;
 
@@ -31,7 +30,7 @@ public final class Alien extends Monster {
     public static final EntityDataAccessor<Integer> MOVEMENT = SynchedEntityData.defineId(Alien.class, EntityDataSerializers.INT);
     public Movement movement = Movement.RUNNING;
 
-    public static final float ROTATION_SMOOTHING = .6f;
+    public static final float ROTATION_SMOOTHING = .5f;
 
     public static final EntityDataAccessor<Vector3f> FORWARD = SynchedEntityData.defineId(Alien.class, EntityDataSerializers.VECTOR3);
     public final Vector3f forward = new Vector3f();
@@ -45,7 +44,7 @@ public final class Alien extends Monster {
     public float verticalOffset;
     public float clientPreviousVerticalOffset;
 
-    public double climbSpeedMultiplier = .3;
+    public double climbSpeedMultiplier = 1;
 
     public BlockPos currentPathfindingTarget;
 
@@ -147,19 +146,15 @@ public final class Alien extends Monster {
                 ? pathfinder.path.peek().navigation
                 : currentNavigation;
 
-            switch (currentNavigation) {
-                case NOT_NAVIGABLE -> movement = Movement.RUNNING;
-                case WALKABLE -> {
-                    switch (nextNavigation) {
-                        case NOT_NAVIGABLE -> movement = Movement.RUNNING;
-                        case WALKABLE -> movement = Movement.RUNNING;
-                        case CLIMBABLE -> movement = Movement.CLIMBING;
-                        case null -> {}
-                    }
-                }
-                case CLIMBABLE -> movement = Movement.CLIMBING;
-                case null -> {}
-            }
+            movement = switch (currentNavigation) {
+                case NOT_NAVIGABLE -> Movement.RUNNING;
+                case WALKABLE -> switch (nextNavigation) {
+                    case NOT_NAVIGABLE -> Movement.RUNNING;
+                    case WALKABLE -> Movement.RUNNING;
+                    case CLIMBABLE -> Movement.CLIMBING;
+                };
+                case CLIMBABLE -> Movement.CLIMBING;
+            };
         }
 
         // move based on movement mode
@@ -183,10 +178,9 @@ public final class Alien extends Monster {
 
                 var centre = position().add(0, getBbHeight() / 2, 0);
 
-                var closestBlockCollision = Simple.closestBlockCollision(level(), centre, pathfinder.climbingReach + 1, 0.2);
+                var closestBlockCollision = Simple.closestBlockCollision(level(), centre, pathfinder.climbingReach + 1, 0.1);
                 if (closestBlockCollision == null) {
                     setNoGravity(false);
-                    Log.warn("unable to find closest block while climbing");
                 } else {
                     var offset = centre.subtract(closestBlockCollision);
                     up.set(offset.x, offset.y, offset.z).normalize();
@@ -275,7 +269,7 @@ public final class Alien extends Monster {
                 var distanceSquaredToNextNode = centre.distanceToSqr(nodePosition);
 
                 if (distanceSquaredToNextNode > 8) pathfinder.status = Pathfinder.Status.FAILED;
-                if (distanceSquaredToNextNode < .25 * .25) pathfinder.path.pop();
+                if (distanceSquaredToNextNode < .25) pathfinder.path.pop();
 
                 var closestBlockCollision = Simple.closestBlockCollision(level(), centre, pathfinder.climbingReach + 1, 0.2);
 

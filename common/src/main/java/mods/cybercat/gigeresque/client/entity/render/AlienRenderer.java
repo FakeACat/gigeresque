@@ -47,7 +47,16 @@ public class AlienRenderer extends AzEntityRenderer<Alien> {
 
     public static final AzCommand IDLE_LAND = AzCommand.create(MOVEMENT_CONTROLLER, "idle_land", AzPlayBehaviors.LOOP);
     public static final AzCommand RUN = AzCommand.create(MOVEMENT_CONTROLLER, "run", AzPlayBehaviors.LOOP);
-    public static final AzCommand CRAWL = AzCommand.create(MOVEMENT_CONTROLLER, "crawl", AzPlayBehaviors.LOOP);
+    public static final AzCommand CRAWL = AzCommand.controllerBuilder()
+        .playSequence(
+            MOVEMENT_CONTROLLER,
+            sequenceBuilder -> sequenceBuilder.queue(
+                "crawl",
+                props -> props.withPlayBehavior(AzPlayBehaviors.LOOP)
+            )
+        )
+        .setSpeed(MOVEMENT_CONTROLLER, 2.25F)
+        .build();
 
     public static void animate(Alien alien) {
         switch (alien.movement) {
@@ -81,7 +90,7 @@ public class AlienRenderer extends AzEntityRenderer<Alien> {
                 alien.up.z * partialTick + alien.clientPreviousUp.z * (1 - partialTick)
             );
             poseStack.rotateAround(Simple.quaternionFromDirection(forward, up), 0, alien.getBbHeight() / 2.0f, 0);
-            poseStack.translate(0, alien.verticalOffset * partialTick + alien.clientPreviousVerticalOffset * (1 - partialTick), 0);
+            poseStack.translate(0, alien.verticalOffset * partialTick + alien.clientPreviousVerticalOffset * (1.0 - partialTick), 0);
         }
     }
 
