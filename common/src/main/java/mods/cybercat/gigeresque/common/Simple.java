@@ -152,4 +152,9 @@ public class Simple {
 
         return closestSoFar;
     }
+
+    // switch statements are only exhaustive in java if you add a null case!!
+    public static <T> T exhaustive() {
+        throw new AssertionError("this should never happen..");
+    }
 }

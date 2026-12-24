@@ -43,7 +43,7 @@ public class AlienRenderer extends AzEntityRenderer<Alien> {
         );
     }
 
-    public static final String MOVEMENT_CONTROLLER = "controller";
+    public static final String MOVEMENT_CONTROLLER = "movement_controller";
 
     public static final AzCommand IDLE_LAND = AzCommand.create(MOVEMENT_CONTROLLER, "idle_land", AzPlayBehaviors.LOOP);
     public static final AzCommand RUN = AzCommand.create(MOVEMENT_CONTROLLER, "run", AzPlayBehaviors.LOOP);
@@ -57,12 +57,24 @@ public class AlienRenderer extends AzEntityRenderer<Alien> {
         )
         .setSpeed(MOVEMENT_CONTROLLER, 2.25F)
         .build();
+    public static final AzCommand CLING = AzCommand.controllerBuilder()
+        .playSequence(
+            MOVEMENT_CONTROLLER,
+            sequenceBuilder -> sequenceBuilder.queue(
+                "crawl",
+                props -> props.withPlayBehavior(AzPlayBehaviors.LOOP)
+            )
+        )
+        .setSpeed(MOVEMENT_CONTROLLER, 0)
+        .build();
 
     public static void animate(Alien alien) {
-        switch (alien.movement) {
-            case RUNNING -> RUN.sendForEntity(alien);
-            case CLIMBING -> CRAWL.sendForEntity(alien);
-        }
+        boolean moving = alien.getDeltaMovement().lengthSqr() > .01;
+        var movementAnimation = switch (alien.movement) {
+            case RUNNING -> moving ? RUN : IDLE_LAND;
+            case CLIMBING -> moving ? CRAWL : CLING;
+        };
+        movementAnimation.sendForEntity(alien);
     }
 
     public static class ModelRenderer extends AzEntityModelRenderer<Alien> {

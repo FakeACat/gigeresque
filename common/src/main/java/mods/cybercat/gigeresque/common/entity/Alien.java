@@ -6,7 +6,9 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
@@ -20,7 +22,14 @@ import mods.cybercat.gigeresque.common.Simple;
 import mods.cybercat.gigeresque.common.entity.impl.classic.ClassicAlienEntity;
 
 public final class Alien extends Monster {
+    public final float standingWidth;
+    public final float standingHeight;
+
+    public final float climbingWidth;
+    public final float climbingHeight;
+
     public final Pathfinder pathfinder;
+    public BlockPos currentPathfindingTarget;
 
     public enum Movement {
         RUNNING,
@@ -46,22 +55,26 @@ public final class Alien extends Monster {
 
     public double climbSpeedMultiplier = 1;
 
-    public BlockPos currentPathfindingTarget;
-
     public Alien(EntityType<Alien> type, Level level) {
         super(type, level);
+
+        standingWidth = getBbWidth();
+        standingHeight = getBbHeight();
+
+        climbingWidth = 0.8f;
+        climbingHeight = 0.8f;
 
         if (level instanceof ServerLevel serverLevel) {
             pathfinder = new Pathfinder();
 
             pathfinder.level = serverLevel;
 
-            pathfinder.standingWidth = getBbWidth();
-            pathfinder.standingHeight = getBbHeight();
+            pathfinder.standingWidth = standingWidth;
+            pathfinder.standingHeight = standingHeight;
 
             pathfinder.canClimb = true;
-            pathfinder.climbingWidth = 0.8f;
-            pathfinder.climbingHeight = 0.8f;
+            pathfinder.climbingWidth = climbingWidth;
+            pathfinder.climbingHeight = climbingHeight;
         } else {
             pathfinder = null;
         }
@@ -129,6 +142,8 @@ public final class Alien extends Monster {
 
             verticalOffset *= ROTATION_SMOOTHING;
             verticalOffset += clientPreviousVerticalOffset * (1.0f - ROTATION_SMOOTHING);
+
+            if (tickCount % 10 == 0) refreshDimensions();
             return;
         }
 
@@ -146,15 +161,22 @@ public final class Alien extends Monster {
                 ? pathfinder.path.peek().navigation
                 : currentNavigation;
 
+            var prevMovement = movement;
             movement = switch (currentNavigation) {
                 case NOT_NAVIGABLE -> Movement.RUNNING;
                 case WALKABLE -> switch (nextNavigation) {
                     case NOT_NAVIGABLE -> Movement.RUNNING;
                     case WALKABLE -> Movement.RUNNING;
                     case CLIMBABLE -> Movement.CLIMBING;
+                    case null -> Simple.exhaustive();
                 };
                 case CLIMBABLE -> Movement.CLIMBING;
+                case null -> Simple.exhaustive();
             };
+
+            if (movement != prevMovement) {
+                refreshDimensions();
+            }
         }
 
         // move based on movement mode
@@ -171,6 +193,7 @@ public final class Alien extends Monster {
             case CLIMBING -> {
                 setNoGravity(true);
                 fallDistance = 0;
+                setDeltaMovement(getDeltaMovement().scale(.75)); // friction
 
                 if (getDeltaMovement().lengthSqr() > 0.001) {
                     forward.set(getDeltaMovement().x, getDeltaMovement().y, getDeltaMovement().z).normalize();
@@ -198,7 +221,7 @@ public final class Alien extends Monster {
                     verticalOffset = -(float) Math.max(distanceFromBlocks - getBbHeight() / 2, 0);
 
                     if (distanceFromBlocks > idealDistanceFromBlocks) {
-                        var pullStrength = 0.05;
+                        var pullStrength = .05;
 
                         var distanceFromIdealDistanceFromBlocks = Math.abs(distanceFromBlocks - idealDistanceFromBlocks);
                         if (distanceFromIdealDistanceFromBlocks < pullStrength) {
@@ -207,11 +230,9 @@ public final class Alien extends Monster {
 
                         setDeltaMovement(getDeltaMovement().subtract(up.x * pullStrength, up.y * pullStrength, up.z * pullStrength));
                     }
-
-                    setDeltaMovement(getDeltaMovement().scale(0.9));
                 }
             }
-            case null -> {}
+            case null -> Simple.exhaustive();
         }
 
         serverSync();
@@ -244,7 +265,7 @@ public final class Alien extends Monster {
         }
 
         if (CommonMod.config.generalConfigs.enableDevparticles) for (var node : pathfinder.path) {
-            level.sendParticles(ParticleTypes.BUBBLE, node.x + 0.5, node.y + 0.5, node.z + 0.5, 1, 0, 0, 0, 0);
+            level.sendParticles(ParticleTypes.BUBBLE, node.x + .5, node.y + .5, node.z + .5, 1, 0, 0, 0, 0);
         }
 
         switch (movement) {
@@ -271,7 +292,7 @@ public final class Alien extends Monster {
                 if (distanceSquaredToNextNode > 8) pathfinder.status = Pathfinder.Status.FAILED;
                 if (distanceSquaredToNextNode < .25) pathfinder.path.pop();
 
-                var closestBlockCollision = Simple.closestBlockCollision(level(), centre, pathfinder.climbingReach + 1, 0.2);
+                var closestBlockCollision = Simple.closestBlockCollision(level(), centre, pathfinder.climbingReach + 1, .1);
 
                 if (closestBlockCollision == null) {
                     pathfinder.status = Pathfinder.Status.FAILED;
@@ -287,5 +308,20 @@ public final class Alien extends Monster {
             }
             case null -> {}
         }
+    }
+
+    @Override
+    protected @NotNull EntityDimensions getDefaultDimensions(@NotNull Pose pose) {
+        if (pathfinder != null) {
+            assert standingWidth == pathfinder.standingWidth;
+            assert standingHeight == pathfinder.standingHeight;
+            assert climbingWidth == pathfinder.climbingWidth;
+            assert climbingHeight == pathfinder.climbingHeight;
+        }
+        return switch (movement) {
+            case RUNNING -> EntityDimensions.scalable(standingWidth, standingHeight);
+            case CLIMBING -> EntityDimensions.scalable(climbingWidth, climbingHeight);
+            case null -> Simple.exhaustive();
+        };
     }
 }

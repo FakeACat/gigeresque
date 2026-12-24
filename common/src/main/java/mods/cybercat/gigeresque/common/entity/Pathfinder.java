@@ -46,7 +46,7 @@ public class Pathfinder {
     public boolean canClimb;
     public float climbingWidth;
     public float climbingHeight;
-    public float climbingReach = .5f;
+    public float climbingReach = 1;
 
     public int initialStartX;
     public int initialStartY;
